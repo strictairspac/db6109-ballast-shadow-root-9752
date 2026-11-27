@@ -1,7 +1,8 @@
 import { api } from "../api/workbench.js";
-import { errorText, field } from "../components/common/fields.js";
 import { empty, pageHeading, section } from "../components/common/panel.js";
 import { resultTable } from "../components/common/table.js";
+import { errorText, field } from "../components/common/fields.js";
+import { rootPanel } from "../components/rootPanel.js";
 import { submit } from "../hooks/submit.js";
 import { el } from "../utils/dom.js";
 import { cell, download, time } from "../utils/format.js";
@@ -19,11 +20,24 @@ function signature(review) {
     el("strong", {}, `已签署 · ${review.actor}`), el("p", {}, review.note), el("time", {}, time(review.created_at)));
 }
 
-export async function evidencePage(config, user, route) {
+export async function evidencePage(config, user, route, signal) {
+  const snapshot = await api.root();
+  const holder = el("div", {class: "root-holder"});
+  holder.append(rootPanel(config, user, snapshot));
+  const reload = async () => {
+    try {
+      holder.replaceChildren(rootPanel(config, user, await api.root()));
+    } catch (error) {
+      holder.replaceChildren(el("p", {role: "alert", class: "feedback"}, error.message));
+    }
+  };
+  window.addEventListener("rootchange", reload, {signal});
+
   const runs = (await api.runs()).filter(item => item.status === "done");
   const run = route.id ? await api.run(route.id) : runs[0];
   if (!run?.result) return el("div", {class: "page"},
-    pageHeading(config.modules[3], null), empty("成功执行一个批次后可以查看、签核和下载证据。"),
+    pageHeading(config.modules[3], null), holder,
+    empty("成功执行一个批次后可以查看、签核和下载证据。"),
     el("a", {href: "#runs"}, config.modules[2]));
 
   const review = await api.review(run.id);
@@ -53,5 +67,6 @@ export async function evidencePage(config, user, route) {
     el("dl", {class: "metrics"}, Object.entries(run.result.metrics).map(([label, value]) =>
       el("div", {}, el("dt", {}, label), el("dd", {}, cell(value))))),
     section("业务结果明细", run.result.rows.length ? resultTable(run.result.rows) : empty("此批次无明细。")),
-    section("复核签署", signing));
+    section("复核签署", signing),
+    holder);
 }

@@ -98,6 +98,11 @@ td a[aria-current=true] { font-weight: 750; }
 .evidence select { width: fit-content; max-width: 100%; }
 .signature { border-left: .2rem solid var(--accent); padding-left: .85rem; }
 .signature p { margin: .35rem 0; overflow-wrap: anywhere; }
+.root-panel > h3 { margin: 1.1rem 0 .5rem; font-size: .98rem; }
+.root-panel > h3:first-of-type { margin-top: .4rem; }
+.root-panel .split { margin-top: .4rem; }
+.root-panel .stack { display: grid; gap: .75rem; }
+.root-panel .panel { border: 0; padding: 0; }
 @media (max-width: 1050px) {
   .shell { grid-template-columns: minmax(10rem, 15rem) minmax(0, 1fr); }
   .split { grid-template-columns: 1fr; }

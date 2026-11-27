@@ -17,6 +17,12 @@
 
 每张配方映射到独立物理页。写时复制为改动配方分配未引用页，根发布成功后，能回收未被当前根或封存根引用的旧页。演练将根指针切换视为原子动作，无 WAL 重做、持久存储刷盘或 PostgreSQL 内核修改；数据库保存输入、任务和回执。页数统计不含根元数据。
 
+## 冲销签发
+
+交班发现某批配方改错时，在「可见配方根」选择该笔签发并冲销。系统按生效顺序从基准重算后续签发：被冲销的签发跳过，**增减量照原数重放，定值照原配比重放**。只要重算途中有一条配比越界（细料、粗料须在 0–10000 且合计 10000），立即退回并记录**最早越界**的批次，生效根不切换，即使后续签发会把数值改回合法区间也不放行。重算全部通过才一次性切换生效根，原签发记录保留，冲销单独成表。
+
+签发与冲销都以生效根行锁串行：并发发生签发时，签发照常完成；冲销会在拿到根锁后把此前已生效的批次一并计入重算。
+
 ## 启动
 
 ```sh
@@ -35,9 +41,9 @@ docker compose up -d --build --wait
 
 | 登录名 | 角色 | 可执行操作 |
 |---|---|---|
-| operator | 资料操作员 | 登记业务资料、设置「可用物理页数（1–128）」、提交、查看和下载结果 |
+| operator | 资料操作员 | 登记业务资料、设置「可用物理页数（1–128）」、提交、查看和下载结果；签发、冲销配方 |
 | reviewer | 业务复核员 | 查看执行证据、签署单次复核、下载交接单 |
-| viewer | 只读观察员 | 查看资料、执行结果及审计，下载证据 |
+| viewer | 只读观察员 | 查看资料、执行结果、生效配方根及冲销记录，下载证据 |
 
 选用「BR-K7-1124 / K7 段」对应的演示资料，保存一份复演资料，再以默认参数 5 提交。worker 保存结果摘要、业务明细和 SHA-256。复核员登录后在「可见配方根」签署。
 
@@ -51,6 +57,8 @@ docker compose up -d --build --wait
 | 后台执行 | Redis 通知、数据库持久任务队列和行锁、Python worker |
 
 从 `backend/src/domain/scenario.py` 修改业务入口和演示口径，运行 `docker compose up -d --build --wait` 查看变更。数据库表结构在 `backend/src/models` 和 `backend/migrations`，输入模型在 `backend/src/schemas`。业务页和请求接口在 `frontend/src/pages`、`frontend/src/api`。资料、执行、复核三个工作流实体各有独立表和 API；场景输入及结果保留在所属资料和批次中。
+
+配方根与冲销在 `backend/src/services/issuances.py`、`backend/src/domain/ledger.py`（重算与越界判定）、`backend/src/domain/recipe.py`（定值/增减量改动），前端在 `frontend/src/components/rootPanel.js`。接口为 `GET /issuances/root`、`POST /issuances`、`POST /issuances/{id}/reversal`。签发、冲销与生效根切换写入审计表。
 
 角色枚举在 `backend/src/constants/roles.py`、`frontend/src/constants/roles.js`，用于服务端访问控制、账号初始化、前端导航与签署。批次状态在 `backend/src/constants/job_state.py`、`frontend/src/constants/states.js`，用于队列、状态 API、状态标记与轮询。登记、提交、完成和签署事件写入审计表。
 
